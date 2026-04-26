@@ -727,13 +727,25 @@ export function createProxyServer(config: Partial<ProxyConfig> = {}): ProxyServe
       const passthrough = pipelineCtx.passthrough !== undefined
         ? pipelineCtx.passthrough
         : envBool("PASSTHROUGH")
+      // Utility requests (title generation, category dispatch): no tools, no
+      // session header. These are lightweight text-in → text-out calls that
+      // must NOT load CLAUDE.md, use the Claude Code preset, or get heavy
+      // SDK configuration — doing so corrupts their simple prompt.
+      const isUtilityRequest = (!Array.isArray(body.tools) || body.tools.length === 0) && !agentSessionId
+      if (isUtilityRequest) {
+        console.error(`[PROXY] ${requestMeta.requestId} utility_request: no tools, no session — lightweight mode (no preset, no CLAUDE.md, no addendum)`)
+      }
       // SDK setting sources — controls CLAUDE.md and user settings loading.
+      // Utility requests always get [] to prevent CLAUDE.md from overwhelming
+      // their prompt (e.g., title generation expects a 10-word response).
       const settingSources: import("@anthropic-ai/claude-agent-sdk").SettingSource[] =
-        envBool("LOAD_CONTEXT") || sdkFeatures.claudeMd === "full"
-          ? ["user", "project"]
-          : sdkFeatures.claudeMd === "project"
-            ? ["project"]
-            : pipelineCtx.settingSources ?? []
+        isUtilityRequest
+          ? []
+          : envBool("LOAD_CONTEXT") || sdkFeatures.claudeMd === "full"
+            ? ["user", "project"]
+            : sdkFeatures.claudeMd === "project"
+              ? ["project"]
+              : pipelineCtx.settingSources ?? []
 
       const capturedToolUses: Array<{ id: string; name: string; input: any }> = []
       const fileChanges: FileChange[] = []
@@ -894,7 +906,7 @@ export function createProxyServer(config: Partial<ProxyConfig> = {}): ProxyServe
                     passthrough, stream: false, sdkAgents, passthroughMcp, cleanEnv: profileEnv, hasDeferredTools,
                     resumeSessionId, isUndo, undoRollbackUuid, sdkHooks, blockedTools: pipelineCtx.blockedTools, incompatibleTools: pipelineCtx.incompatibleTools, mcpServerName: adapter.getMcpServerName(), allowedMcpTools: pipelineCtx.allowedMcpTools, onStderr,
                     effort, thinking, taskBudget, betas, settingSources,
-                    codeSystemPrompt: sdkFeatures.codeSystemPrompt ? true : undefined, clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
+                    codeSystemPrompt: isUtilityRequest ? false : (sdkFeatures.codeSystemPrompt ? true : undefined), clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
                     memory: sdkFeatures.memory, dreaming: sdkFeatures.dreaming, sharedMemory: sdkFeatures.sharedMemory,
                     maxBudgetUsd: sdkFeatures.maxBudgetUsd, fallbackModel: sdkFeatures.fallbackModel,
                     sdkDebug: sdkFeatures.sdkDebug,
@@ -934,7 +946,7 @@ export function createProxyServer(config: Partial<ProxyConfig> = {}): ProxyServe
                       passthrough, stream: false, sdkAgents, passthroughMcp, cleanEnv: profileEnv, hasDeferredTools,
                       resumeSessionId: undefined, isUndo: false, undoRollbackUuid: undefined, sdkHooks, blockedTools: pipelineCtx.blockedTools, incompatibleTools: pipelineCtx.incompatibleTools, mcpServerName: adapter.getMcpServerName(), allowedMcpTools: pipelineCtx.allowedMcpTools, onStderr,
                       effort, thinking, taskBudget, betas, settingSources,
-                      codeSystemPrompt: sdkFeatures.codeSystemPrompt ? true : undefined, clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
+                      codeSystemPrompt: isUtilityRequest ? false : (sdkFeatures.codeSystemPrompt ? true : undefined), clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
                     memory: sdkFeatures.memory, dreaming: sdkFeatures.dreaming, sharedMemory: sdkFeatures.sharedMemory,
                       maxBudgetUsd: sdkFeatures.maxBudgetUsd, fallbackModel: sdkFeatures.fallbackModel,
                       sdkDebug: sdkFeatures.sdkDebug,
@@ -1326,7 +1338,7 @@ export function createProxyServer(config: Partial<ProxyConfig> = {}): ProxyServe
                       passthrough, stream: true, sdkAgents, passthroughMcp, cleanEnv: profileEnv, hasDeferredTools,
                       resumeSessionId, isUndo, undoRollbackUuid, sdkHooks, blockedTools: pipelineCtx.blockedTools, incompatibleTools: pipelineCtx.incompatibleTools, mcpServerName: adapter.getMcpServerName(), allowedMcpTools: pipelineCtx.allowedMcpTools, onStderr,
                       effort, thinking, taskBudget, betas, settingSources,
-                      codeSystemPrompt: sdkFeatures.codeSystemPrompt ? true : undefined, clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
+                      codeSystemPrompt: isUtilityRequest ? false : (sdkFeatures.codeSystemPrompt ? true : undefined), clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
                     memory: sdkFeatures.memory, dreaming: sdkFeatures.dreaming, sharedMemory: sdkFeatures.sharedMemory,
                       maxBudgetUsd: sdkFeatures.maxBudgetUsd, fallbackModel: sdkFeatures.fallbackModel,
                       sdkDebug: sdkFeatures.sdkDebug,
@@ -1363,7 +1375,7 @@ export function createProxyServer(config: Partial<ProxyConfig> = {}): ProxyServe
                         passthrough, stream: true, sdkAgents, passthroughMcp, cleanEnv: profileEnv, hasDeferredTools,
                         resumeSessionId: undefined, isUndo: false, undoRollbackUuid: undefined, sdkHooks, blockedTools: pipelineCtx.blockedTools, incompatibleTools: pipelineCtx.incompatibleTools, mcpServerName: adapter.getMcpServerName(), allowedMcpTools: pipelineCtx.allowedMcpTools, onStderr,
                         effort, thinking, taskBudget, betas, settingSources,
-                        codeSystemPrompt: sdkFeatures.codeSystemPrompt ? true : undefined, clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
+                        codeSystemPrompt: isUtilityRequest ? false : (sdkFeatures.codeSystemPrompt ? true : undefined), clientSystemPrompt: sdkFeatures.clientSystemPrompt === false ? false : undefined,
                     memory: sdkFeatures.memory, dreaming: sdkFeatures.dreaming, sharedMemory: sdkFeatures.sharedMemory,
                         maxBudgetUsd: sdkFeatures.maxBudgetUsd, fallbackModel: sdkFeatures.fallbackModel,
                         sdkDebug: sdkFeatures.sdkDebug,

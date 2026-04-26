@@ -62,6 +62,15 @@ export const openCodeTransforms: Transform[] = [
         systemContext = `IMPORTANT: When using the task/Task tool, the subagent_type parameter must be one of these exact values (case-sensitive, lowercase): ${validAgentNames.join(", ")}. Do NOT capitalize or modify these names.`
       }
 
+      // Host application system context addendum (e.g., era-code proxy instructions).
+      // Only inject when tools are present — utility requests (title generation,
+      // category dispatch) have no tools and the addendum about agent routing
+      // is irrelevant noise that corrupts their lightweight prompts.
+      const hostAddendum = process.env.MERIDIAN_SYSTEM_ADDENDUM
+      if (hostAddendum && Array.isArray(body.tools) && body.tools.length > 0) {
+        systemContext = (systemContext ?? '') + '\n\n' + hostAddendum
+      }
+
       // File change extraction function
       const extractFileChangesFromToolUse = (toolName: string, toolInput: unknown): FileChange[] => {
         const input = toolInput as Record<string, unknown> | null | undefined
